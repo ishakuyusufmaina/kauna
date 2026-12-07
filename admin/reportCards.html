@@ -77,6 +77,28 @@
     });
   }
 
+  /* ---------- Resumption dates ---------- */
+  const resumptionDoc = await getDoc(doc(db, schoolId, "resumption"));
+  const resumptionData = resumptionDoc.exists() ? resumptionDoc.data() : {};
+  const sessionYears = [];
+  if (sessionsDoc.exists()) {
+    sessionsDoc.data().sessions.slice().sort((a, b) => a.no - b.no)
+      .forEach(s => { if (!sessionYears.includes(s.year)) sessionYears.push(s.year); });
+  }
+  // Report card shows when the NEXT term begins
+  function resumptionFor(year, termIndex) {
+    let raw;
+    if (termIndex < 2) raw = resumptionData[key(year)]?.["t" + (termIndex + 1)];
+    else {
+      const next = sessionYears[sessionYears.indexOf(year) + 1];
+      raw = next ? resumptionData[key(next)]?.t0 : "";
+    }
+    if (!raw) return "";
+    const [y, m, d] = raw.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("en-GB",
+      { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+  }
+
   /* ---------- Sections / classes ---------- */
   let sectionDoc = await getDoc(doc(db, schoolId, "section"));
   let teachersDoc = await getDoc(doc(db, schoolId, "teachers"));
@@ -212,6 +234,7 @@
 
     const termIndex = Number(sessionSelect.selectedOptions[0]?.getAttribute("data-term") ?? 0);
     const isThird = termIndex == 2;
+    const resumptionDate = resumptionFor(sessionSelect.selectedOptions[0]?.getAttribute("data-year"), termIndex);
     const asms = scoreSheetConfig.assessments ?? [{ name: "CA", subtotal: 30 }];
 
     /* ---- prepare each student ---- */

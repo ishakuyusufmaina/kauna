@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../config.js"></script>
+  <script src="../batch2.js"></script>
+  <title>Resumption Dates</title>
+<style>
+:root{--main:#870b2d;--main-d:#6a0822;--bg:#f7f6f4;--line:#ece9e6;--muted:#6b7280;--ok:#1a7f37;--bad:#d32f2f;--card:#fff;--text:#2f2d33;--field:#fff}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:24px 16px 56px}
+.back{display:inline-block;margin-bottom:14px;color:var(--main);text-decoration:none;font-weight:600}
+h1{color:var(--main);font-size:1.6rem;margin-bottom:4px}
+.sub{color:var(--muted);font-size:.92rem;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 1px 2px rgba(36,20,24,.05),0 6px 20px rgba(36,20,24,.06)}
+.card h2{color:var(--main-d);font-size:1.1rem;margin-bottom:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0}
+.row label{font-weight:500}
+input[type=date]{padding:.55rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--text);font-size:.95rem;font-family:inherit}
+input[type=date]:focus-visible{outline:2px solid var(--main);outline-offset:2px}
+.actions{display:flex;align-items:center;gap:12px;margin-top:14px}
+button{padding:10px 20px;background:var(--main);border:none;color:#fff;font-weight:bold;border-radius:8px;cursor:pointer;transition:background .25s,transform .1s}
+button:hover{background:var(--main-d)}button:active{transform:scale(.97)}button:disabled{opacity:.6;cursor:default}
+.msg{font-size:.9rem}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.empty{color:var(--muted)}
+@media(prefers-color-scheme:dark){:root{--bg:#161416;--card:#201d21;--line:rgba(255,255,255,.1);--text:#f0f0f0;--muted:#a0a0a8;--field:#2a262b;--main:#e07a96;--main-d:#f0a3b8}button{color:#1a1014}}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="admin.html">&larr; Back to Admin</a>
+  <h1>Resumption Dates</h1>
+  <p class="sub">Set the date school resumes for each term. Report cards show the date the next term begins.</p>
+  <div id="list"><p class="empty">Loading…</p></div>
+</main>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
+  import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
+  import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-auth.js";
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const termNames = ["First term", "Second term", "Third term"];
+  const key = t => t.replaceAll(" ", "").replaceAll("/", "").replaceAll(",", "");
+
+  onAuthStateChanged(auth, async user => {
+    if (!user) { window.location.href = "../signin.html"; return; }
+
+    const sessionsDoc = await getDoc(doc(db, schoolId, "sessions"));
+    const years = [];
+    if (sessionsDoc.exists()) {
+      sessionsDoc.data().sessions.slice().sort((a, b) => b.no - a.no)
+        .forEach(s => { if (!years.includes(s.year)) years.push(s.year); });
+    }
+    const list = document.getElementById("list");
+    if (!years.length) { list.innerHTML = '<p class="empty">No session found.</p>'; return; }
+
+    const rDoc = await getDoc(doc(db, schoolId, "resumption"));
+    const data = rDoc.exists() ? rDoc.data() : {};
+
+    list.innerHTML = "";
+    years.forEach(year => {
+      const saved = data[key(year)] ?? {};
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `<h2>${year}</h2>` + termNames.map((n, i) =>
+        `<div class="row"><label for="${key(year)}-${i}">${n} resumes</label>
+         <input type="date" id="${key(year)}-${i}" value="${saved["t" + i] ?? ""}"></div>`).join("") +
+        `<div class="actions"><button>Save</button><span class="msg"></span></div>`;
+      const btn = card.querySelector("button");
+      const msg = card.querySelector(".msg");
+      btn.onclick = async () => {
+        const entry = {};
+        termNames.forEach((_, i) => { entry["t" + i] = card.querySelector(`#${key(year)}-${i}`).value; });
+        btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
+        try {
+          await setDoc(doc(db, schoolId, "resumption"), { [key(year)]: entry }, { merge: true });
+          msg.className = "msg ok"; msg.textContent = "Saved";
+        } catch (e) {
+          msg.className = "msg bad"; msg.textContent = "Could not save";
+        }
+        btn.disabled = false;
+      };
+      list.appendChild(card);
+    });
+  });
+</script>
+</body>
+</html>
