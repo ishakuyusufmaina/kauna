@@ -50,17 +50,24 @@ button:hover{background:var(--main-d)}button:active{transform:scale(.97)}button:
   onAuthStateChanged(auth, async user => {
     if (!user) { window.location.href = "../signin.html"; return; }
 
-    const sessionsDoc = await getDoc(doc(db, schoolId, "sessions"));
-    const years = [];
-    if (sessionsDoc.exists()) {
-      sessionsDoc.data().sessions.slice().sort((a, b) => b.no - a.no)
-        .forEach(s => { if (!years.includes(s.year)) years.push(s.year); });
-    }
     const list = document.getElementById("list");
-    if (!years.length) { list.innerHTML = '<p class="empty">No session found.</p>'; return; }
+    const years = [];
+    let data = {};
+    try {
+      const sessionsDoc = await getDoc(doc(db, schoolId, "sessions"));
+      if (sessionsDoc.exists()) {
+        sessionsDoc.data().sessions.slice().sort((a, b) => b.no - a.no)
+          .forEach(s => { if (!years.includes(s.year)) years.push(s.year); });
+      }
+      if (!years.length) { list.innerHTML = '<p class="empty">No session found.</p>'; return; }
 
-    const rDoc = await getDoc(doc(db, schoolId, "resumption"));
-    const data = rDoc.exists() ? rDoc.data() : {};
+      const rDoc = await getDoc(doc(db, schoolId, "resumption"));
+      if (rDoc.exists()) data = rDoc.data();
+    } catch (e) {
+      console.error(e);
+      list.innerHTML = '<p class="msg bad" role="alert">Could not load resumption dates. Check your connection and reload the page.</p>';
+      return;
+    }
 
     list.innerHTML = "";
     years.forEach(year => {
@@ -75,7 +82,7 @@ button:hover{background:var(--main-d)}button:active{transform:scale(.97)}button:
       const msg = card.querySelector(".msg");
       btn.onclick = async () => {
         const entry = {};
-        termNames.forEach((_, i) => { entry["t" + i] = card.querySelector(`#${key(year)}-${i}`).value; });
+        card.querySelectorAll('input[type="date"]').forEach((input, i) => { entry["t" + i] = input.value; });
         btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
         try {
           await setDoc(doc(db, schoolId, "resumption"), { [key(year)]: entry }, { merge: true });
